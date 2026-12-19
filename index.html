@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -9,28 +9,30 @@
 <body>
 <div id="lobby" class="screen">
   <h1>Light Wars</h1>
-  <input id="name" placeholder="तुम्हारा नाम" maxlength="10">
-  <button id="create">रूम बनाओ</button>
-  <input id="code" placeholder="दोस्त का कोड" maxlength="4">
-  <button id="join" class="alt">जुड़ो</button>
+  <p class="by">Developed by SANJY</p>
+  <input id="name" placeholder="Name" maxlength="10">
+  <button id="create">Make Room</button>
+  <input id="code" placeholder="Enter the code" maxlength="4">
+  <button id="join" class="alt">Join</button>
   <p id="msg"></p>
 </div>
 <div id="wait" class="screen" hidden>
-  <p>रूम कोड</p>
+  <p>Room code</p>
   <div id="rc"></div>
-  <p id="cnt">1 खिलाड़ी</p>
-  <button id="start">स्टार्ट</button>
-  <p id="ld">मॉडल लोड हो रहा है…</p>
+  <p id="cnt">1 player</p>
+  <button id="start">Start</button>
+  <p id="ld">Loading target scanner...</p>
 </div>
 <div id="game" hidden>
   <video id="cam" playsinline muted autoplay></video>
-  <div id="cross"></div>
+  <div id="cross"><s></s><s></s><s></s><s></s></div>
   <div id="hp"><i id="hpb"></i><b id="hpt">100</b></div>
-  <button id="fire">फायर</button>
+  <button id="fire" aria-label="Fire"><svg viewBox="0 0 24 24" width="42" height="42" fill="#fff"><path d="M12 2c3 2 4 5 4 8v9H8v-9c0-3 1-6 4-8zM8 20h8v2H8z"/></svg></button>
+  <div id="rot">Rotate your phone</div>
 </div>
 <div id="over" class="screen" hidden>
   <h2 id="res"></h2>
-  <button onclick="location.reload()">फिर खेलो</button>
+  <button onclick="location.reload()">Play again</button>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3"></script>

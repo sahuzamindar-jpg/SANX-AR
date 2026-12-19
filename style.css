@@ -99,3 +99,7 @@ button.ghost{background:transparent;box-shadow:none;border-color:transparent;col
 #zbar[hidden]{display:none}
 #scope{position:absolute;right:calc(16px + env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);width:52px;height:52px;max-width:none;padding:0;border-radius:50%;font-size:.7rem;font-weight:800;background:rgba(0,0,0,.45);border:2px solid rgba(255,255,255,.5);box-shadow:none;touch-action:manipulation}
 #scope.on{background:#ff1f2d;border-color:#fff}
+#rring{position:absolute;left:50%;top:50%;margin:-36px 0 0 -36px;pointer-events:none;filter:drop-shadow(0 0 3px #000)}
+#rring circle{fill:none}
+#rring .trk{stroke:rgba(255,255,255,.35);stroke-width:1.5}
+#rprog{stroke:#ff3b47;stroke-width:3;stroke-linecap:round;stroke-dasharray:100 100;stroke-dashoffset:100;transform:rotate(-90deg);transform-origin:36px 36px;transition:stroke-dashoffset .1s linear}

@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const show = (v) => ["lobby", "wait", "game", "over"].forEach((x) => ($(x).hidden = x !== v));
 let ws, model, stream, isHost = false, live = false, solo = false, busy = false;
-let roomCode, myId, target, players = [], cur = 0, nextShot = 0, scanMs = 0, ticking = false, kills = 0, ac;
+let shotGap = 500, roomCode, myId, target, players = [], cur = 0, nextShot = 0, scanMs = 0, ticking = false, kills = 0, ac;
 const cv = document.createElement("canvas"), cx = cv.getContext("2d");
 const H = 192; // scan strip height in pixels: a thin strip = very fast scan
 let zoom = 1;
@@ -194,7 +194,8 @@ function ui() {
   $("gammo").textContent = r ? "Reloading" : g.ammo + "/" + g.mag;
   $("fire").classList.toggle("lock", !!r || now < nextShot);
   $("rl").hidden = !r;
-  $("rprog").style.strokeDashoffset = r ? 100 * (left / (g.rl * 1000)) : 100; // crosshair reload ring
+  const gl = nextShot - now; // ring also runs during the short pause after every shot
+  $("rprog").style.strokeDashoffset = r ? 100 * (left / (g.rl * 1000)) : gl > 0 ? 100 * (gl / shotGap) : 100;
   if (r) {
     $("rl").style.background = `conic-gradient(#ffffffb3 ${(1 - left / (g.rl * 1000)) * 100}%,#0006 0)`;
     $("rlt").textContent = (left / 1000).toFixed(1);
@@ -234,7 +235,7 @@ $("fire").addEventListener("pointerdown", async () => {
   const v = $("cam"), g = G[cur], now = Date.now();
   if (!live || busy || !v.videoWidth || g.rt || now < nextShot) return;
   if (!document.fullscreenElement) goFull();
-  busy = true; g.ammo--; nextShot = now + gap();
+  busy = true; g.ammo--; shotGap = gap(); nextShot = now + shotGap;
   if (g.ammo <= 0) reload(g);
   ui();
   flash(g.k);

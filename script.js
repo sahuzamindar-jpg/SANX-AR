@@ -1,32 +1,35 @@
 const $ = (id) => document.getElementById(id);
 const show = (v) => ["lobby", "wait", "game", "over"].forEach((x) => ($(x).hidden = x !== v));
-let ws, model, stream, isHost = false, live = false, cool = false, boxes = [], tBox = 0;
+let ws, model, stream, isHost = false, live = false, cool = false;
 
 async function prep() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
     $("cam").srcObject = stream;
     model = await cocoSsd.load({ base: "lite_mobilenet_v2" });
-    $("ld").textContent = "तैयार";
-  } catch (e) { $("ld").textContent = "कैमरे की अनुमति दो और पेज रीलोड करो"; }
+    $("ld").textContent = "Ready";
+  } catch (e) { $("ld").textContent = "Allow camera access and reload the page"; }
 }
 
 function connect(code) {
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?room=" + code);
   ws.onopen = () => { $("rc").textContent = code; show("wait"); prep(); };
-  ws.onerror = () => ($("msg").textContent = "कनेक्शन नहीं बना");
+  ws.onerror = () => ($("msg").textContent = "Connection failed");
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.t === "you") { isHost = m.host; $("start").hidden = !isHost; }
-    if (m.t === "n") $("cnt").textContent = m.n + " खिलाड़ी";
+    if (m.t === "n") $("cnt").textContent = m.n + (m.n === 1 ? " player" : " players");
     if (m.t === "start") begin();
     if (m.t === "dmg") dmgText("-" + m.d);
     if (m.t === "hp") {
-      $("hpb").style.width = m.hp + "%"; $("hpt").textContent = m.hp;
+      const c = Math.round((255 * m.hp) / 100);
+      $("hpb").style.width = m.hp + "%";
+      $("hpb").style.background = `rgb(255,${c},${c})`;
+      $("hpt").textContent = m.hp;
       $("game").classList.remove("flash"); void $("game").offsetWidth; $("game").classList.add("flash");
       navigator.vibrate && navigator.vibrate(120);
     }
-    if (m.t === "over") { live = false; $("res").textContent = m.win ? "तुम जीत गए!" : "तुम हार गए"; show("over"); }
+    if (m.t === "over") { live = false; $("res").textContent = m.win ? "You won!" : "You lost"; show("over"); }
   };
 }
 
@@ -36,28 +39,18 @@ $("create").onclick = () => {
 };
 $("join").onclick = () => {
   const c = $("code").value.trim().toUpperCase();
-  if (c.length !== 4) return ($("msg").textContent = "4 अक्षर का कोड डालो");
+  if (c.length !== 4) return ($("msg").textContent = "Enter a 4-character code");
   connect(c);
 };
 $("start").onclick = () => {
-  if (!model) return ($("ld").textContent = "थोड़ा रुको, लोड हो रहा है…");
+  if (!model) return ($("ld").textContent = "Still loading, wait a moment...");
   ws.send(JSON.stringify({ t: "start" }));
 };
 
 function begin() {
   if (!model) return;
-  live = true; show("game"); loop();
-}
-
-async function loop() {
-  if (!live) return;
-  const v = $("cam");
-  if (v.videoWidth) {
-    const r = await model.detect(v, 5, 0.4);
-    boxes = r.filter((o) => o.class === "person").map((o) => o.bbox);
-    tBox = Date.now();
-  }
-  setTimeout(loop, 120);
+  live = true; show("game");
+  try { screen.orientation.lock("landscape").catch(() => {}); } catch (e) {}
 }
 
 function aimPoint() {
@@ -74,13 +67,15 @@ function dmgText(t) {
   setTimeout(() => d.remove(), 800);
 }
 
-$("fire").onclick = () => {
+// Detection runs only when you fire, so the camera stays smooth.
+$("fire").addEventListener("pointerdown", async () => {
   if (!live || cool) return;
-  cool = true; setTimeout(() => (cool = false), 350);
+  cool = true; setTimeout(() => (cool = false), 450);
   const b = document.createElement("div");
   b.className = "bullet"; $("game").appendChild(b);
   setTimeout(() => b.remove(), 200);
   const [px, py] = aimPoint();
-  const hit = Date.now() - tBox < 800 && boxes.some(([x, y, w, h]) => px > x && px < x + w && py > y && py < y + h);
-  if (hit) ws.send(JSON.stringify({ t: "hit" }));
-};
+  const r = await model.detect($("cam"), 5, 0.4);
+  const hit = r.some((o) => o.class === "person" && px > o.bbox[0] && px < o.bbox[0] + o.bbox[2] && py > o.bbox[1] && py < o.bbox[1] + o.bbox[3]);
+  if (hit && live) ws.send(JSON.stringify({ t: "hit" }));
+});

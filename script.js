@@ -3,7 +3,7 @@ const show = (v) => ["lobby", "wait", "game", "over"].forEach((x) => ($(x).hidde
 let ws, model, stream, isHost = false, live = false, solo = false, busy = false;
 let roomCode, myId, target, players = [], cur = 0, nextShot = 0, scanMs = 0, ticking = false, kills = 0, ac;
 const cv = document.createElement("canvas"), cx = cv.getContext("2d");
-const H = 256; // scan strip height in pixels: a thin strip = very fast scan
+const H = 192; // scan strip height in pixels: a thin strip = very fast scan
 let zoom = 1;
 
 // mag = bullets, rl = full reload seconds (when mag is empty), d = solo damage range
@@ -33,7 +33,7 @@ function goFull() {
 
 async function scan() {
   const v = $("cam");
-  if (!v.videoWidth) { cv.width = 115; cv.height = H; await model.detect(cv, 5, 0.55); return false; } // warm-up
+  if (!v.videoWidth) { cv.width = 86; cv.height = H; await model.detect(cv, 3, 0.55); return false; } // warm-up
   const sw = innerWidth, sh = innerHeight, s = Math.max(sw / v.videoWidth, sh / v.videoHeight);
   const [px, py] = aimPoint();
   const vh = sh / s / zoom, bw = vh * 0.45; // visible height (zoom-aware) and strip width
@@ -42,7 +42,7 @@ async function scan() {
   const k = H / vh;
   cv.width = Math.round(bw * k); cv.height = H;
   cx.drawImage(v, sx, sy, bw, vh, 0, 0, cv.width, H);
-  const r = await model.detect(cv, 5, 0.55);
+  const r = await model.detect(cv, 3, 0.55);
   const x = (px - sx) * k, y = (py - sy) * k;
   return r.some((o) => o.class === "person" && x > o.bbox[0] && x < o.bbox[0] + o.bbox[2] && y > o.bbox[1] && y < o.bbox[1] + o.bbox[3]);
 }
@@ -194,6 +194,7 @@ function ui() {
   $("gammo").textContent = r ? "Reloading" : g.ammo + "/" + g.mag;
   $("fire").classList.toggle("lock", !!r || now < nextShot);
   $("rl").hidden = !r;
+  $("rprog").style.strokeDashoffset = r ? 100 * (left / (g.rl * 1000)) : 100; // crosshair reload ring
   if (r) {
     $("rl").style.background = `conic-gradient(#ffffffb3 ${(1 - left / (g.rl * 1000)) * 100}%,#0006 0)`;
     $("rlt").textContent = (left / 1000).toFixed(1);

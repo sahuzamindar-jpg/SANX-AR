@@ -3,7 +3,8 @@ const show = (v) => ["lobby", "wait", "game", "over"].forEach((x) => ($(x).hidde
 let ws, model, stream, isHost = false, live = false, solo = false, busy = false;
 let roomCode, myId, target, players = [], cur = 0, nextShot = 0, scanMs = 0, ticking = false, kills = 0, ac;
 const cv = document.createElement("canvas"), cx = cv.getContext("2d");
-const W = 320; // scan frame width: small frame = fast scan = no lag
+const H = 256; // scan strip height in pixels: a thin strip = very fast scan
+let zoom = 1;
 
 // mag = bullets, rl = full reload seconds (when mag is empty), d = solo damage range
 const G = [
@@ -32,9 +33,18 @@ function goFull() {
 
 async function scan() {
   const v = $("cam");
-  cv.width = W; cv.height = Math.round((W * (v.videoHeight || 240)) / (v.videoWidth || 320));
-  cx.drawImage(v, 0, 0, cv.width, cv.height);
-  return model.detect(cv, 5, 0.55);
+  if (!v.videoWidth) { cv.width = 115; cv.height = H; await model.detect(cv, 5, 0.55); return false; } // warm-up
+  const sw = innerWidth, sh = innerHeight, s = Math.max(sw / v.videoWidth, sh / v.videoHeight);
+  const [px, py] = aimPoint();
+  const vh = sh / s / zoom, bw = vh * 0.45; // visible height (zoom-aware) and strip width
+  const sx = Math.min(Math.max(px - bw / 2, 0), v.videoWidth - bw);
+  const sy = Math.min(Math.max(py - vh / 2, 0), v.videoHeight - vh);
+  const k = H / vh;
+  cv.width = Math.round(bw * k); cv.height = H;
+  cx.drawImage(v, sx, sy, bw, vh, 0, 0, cv.width, H);
+  const r = await model.detect(cv, 5, 0.55);
+  const x = (px - sx) * k, y = (py - sy) * k;
+  return r.some((o) => o.class === "person" && x > o.bbox[0] && x < o.bbox[0] + o.bbox[2] && y > o.bbox[1] && y < o.bbox[1] + o.bbox[3]);
 }
 
 async function prep() {
@@ -143,7 +153,7 @@ $("exit").onclick = () => {
 
 function begin() {
   if (!model || live) return;
-  live = true; show("game");
+  live = true; show("game"); setScope(false);
   document.body.classList.remove("rotok"); document.body.classList.add("live");
   G.forEach((g) => { g.ammo = g.mag; g.rt = 0; });
   nextShot = 0; kills = 0; $("kills").textContent = "Kills 0"; $("kills").hidden = solo;
@@ -215,29 +225,6 @@ function hitMarker() {
   const h = $("hm");
   h.classList.remove("on"); void h.getBoundingClientRect(); h.classList.add("on");
 }
-// Gun sounds are made in code (WebAudio), so there is nothing to download.
-const SND = { smg: [0.07, 2600, 0.35, 160], ar: [0.11, 1800, 0.45, 130], shotgun: [0.28, 900, 0.7, 70], sniper: [0.4, 3200, 0.6, 55] };
-const noise = {};
-function sfx(k) {
-  try {
-    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-    if (ac.state === "suspended") ac.resume();
-    const [dur, fc, vol, f0] = SND[k], t = ac.currentTime;
-    if (!noise[k]) {
-      const n = Math.floor(ac.sampleRate * dur), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
-      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
-      noise[k] = buf;
-    }
-    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-    s.buffer = noise[k]; f.type = "lowpass"; f.frequency.value = fc; g.gain.value = vol;
-    s.connect(f); f.connect(g); g.connect(ac.destination); s.start(t);
-    const o = ac.createOscillator(), og = ac.createGain();
-    o.frequency.setValueAtTime(f0 * 2, t); o.frequency.exponentialRampToValueAtTime(f0 / 2, t + dur);
-    og.gain.setValueAtTime(vol, t); og.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(og); og.connect(ac.destination); o.start(t); o.stop(t + dur);
-  } catch (e) {}
-}
-
 // Pause between shots: 0.5s, or longer on a slow phone (1.5x its measured scan time).
 const gap = () => Math.max(500, Math.round(scanMs * 1.5));
 
@@ -249,19 +236,30 @@ $("fire").addEventListener("pointerdown", async () => {
   busy = true; g.ammo--; nextShot = now + gap();
   if (g.ammo <= 0) reload(g);
   ui();
-  sfx(g.k); flash(g.k);
-  const k = W / v.videoWidth, [px, py] = aimPoint(), x = px * k, y = py * k;
-  let r = [];
+  flash(g.k);
+  let hit = false;
   try {
     const t0 = performance.now();
-    r = await scan();
+    hit = await scan();
     const dt = performance.now() - t0;
     scanMs = scanMs ? scanMs * 0.6 + dt * 0.4 : dt;
   } catch (e) {}
   busy = false;
-  const hit = r.some((o) => o.class === "person" && x > o.bbox[0] && x < o.bbox[0] + o.bbox[2] && y > o.bbox[1] && y < o.bbox[1] + o.bbox[3]);
   if (hit && live) {
     if (solo) { dmgText("-" + (g.d[0] + Math.floor(Math.random() * (g.d[1] - g.d[0] + 1)))); hitMarker(); }
     else if (target && target !== "none") ws.send(JSON.stringify({ t: "hit", target, gun: g.k }));
   }
 });
+
+function setZoom(z) {
+  zoom = z; $("cam").style.transform = `scale(${z})`;
+  document.querySelectorAll("#zbar button").forEach((b) => b.classList.toggle("on", +b.dataset.z === z));
+}
+document.querySelectorAll("#zbar button").forEach((b) => (b.onclick = () => setZoom(+b.dataset.z)));
+
+// One Scope button opens the zoom bar (starts at 1.5x); tap it again to close and go back to 1x.
+function setScope(on) {
+  $("zbar").hidden = !on; $("scope").classList.toggle("on", on);
+  setZoom(on ? 1.5 : 1);
+}
+$("scope").onclick = () => setScope($("zbar").hidden);

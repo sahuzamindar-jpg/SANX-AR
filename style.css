@@ -90,3 +90,12 @@ button.ghost{background:transparent;box-shadow:none;border-color:transparent;col
 #rot .arc{opacity:.55}
 @keyframes turn{0%,18%{transform:rotate(0)}58%,100%{transform:rotate(-90deg)}}
 @media (orientation:portrait){body.room:not(.rotok) #rot{display:flex}body.room.live #rot{display:flex}}
+
+#cam{transform-origin:50% 50%;transition:transform .15s ease-out;will-change:transform}
+#game{overflow:hidden}
+#zbar button{width:46px;height:46px;max-width:none;padding:0;border-radius:50%;font-size:.75rem;font-weight:800;background:rgba(0,0,0,.45);border:2px solid rgba(255,255,255,.4);box-shadow:none;touch-action:manipulation}
+#zbar button.on{background:#ff1f2d;border-color:#fff}
+#zbar{position:absolute;right:calc(78px + env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);display:flex;gap:8px}
+#zbar[hidden]{display:none}
+#scope{position:absolute;right:calc(16px + env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);width:52px;height:52px;max-width:none;padding:0;border-radius:50%;font-size:.7rem;font-weight:800;background:rgba(0,0,0,.45);border:2px solid rgba(255,255,255,.5);box-shadow:none;touch-action:manipulation}
+#scope.on{background:#ff1f2d;border-color:#fff}

@@ -1,13 +1,34 @@
 const $ = (id) => document.getElementById(id);
 const show = (v) => ["lobby", "wait", "game", "over"].forEach((x) => ($(x).hidden = x !== v));
-let ws, model, stream, isHost = false, live = false, cool = false;
+let ws, model, stream, isHost = false, live = false, cool = false, solo = false;
+const cv = document.createElement("canvas"), cx = cv.getContext("2d");
+const W = 320;
+
+function goFull() {
+  try {
+    const e = document.documentElement;
+    const p = (e.requestFullscreen || e.webkitRequestFullscreen).call(e);
+    p && p.catch && p.catch(() => {});
+  } catch (err) {}
+}
+
+// Small frame + one warm-up run keeps shots fast.
+async function scan() {
+  const v = $("cam");
+  cv.width = W; cv.height = Math.round((W * (v.videoHeight || 240)) / (v.videoWidth || 320));
+  cx.drawImage(v, 0, 0, cv.width, cv.height);
+  return model.detect(cv, 5, 0.4);
+}
 
 async function prep() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
     $("cam").srcObject = stream;
+    await tf.ready();
     model = await cocoSsd.load({ base: "lite_mobilenet_v2" });
+    await scan();
     $("ld").textContent = "Ready";
+    if (solo) begin();
   } catch (e) { $("ld").textContent = "Allow camera access and reload the page"; }
 }
 
@@ -34,18 +55,25 @@ function connect(code) {
 }
 
 $("create").onclick = () => {
+  goFull();
   const c = Array.from({ length: 4 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]).join("");
   connect(c);
 };
 $("join").onclick = () => {
   const c = $("code").value.trim().toUpperCase();
   if (c.length !== 4) return ($("msg").textContent = "Enter a 4-character code");
-  connect(c);
+  goFull(); connect(c);
+};
+$("solo").onclick = () => {
+  goFull(); solo = true;
+  $("rc").textContent = "Practice"; $("cnt").hidden = true; $("start").hidden = true;
+  show("wait"); prep();
 };
 $("start").onclick = () => {
   if (!model) return ($("ld").textContent = "Still loading, wait a moment...");
-  ws.send(JSON.stringify({ t: "start" }));
+  goFull(); ws.send(JSON.stringify({ t: "start" }));
 };
+$("exit").onclick = () => location.reload();
 
 function begin() {
   if (!model) return;
@@ -67,15 +95,19 @@ function dmgText(t) {
   setTimeout(() => d.remove(), 800);
 }
 
-// Detection runs only when you fire, so the camera stays smooth.
 $("fire").addEventListener("pointerdown", async () => {
-  if (!live || cool) return;
+  const v = $("cam");
+  if (!live || cool || !v.videoWidth) return;
+  if (!document.fullscreenElement) goFull();
   cool = true; setTimeout(() => (cool = false), 450);
   const b = document.createElement("div");
   b.className = "bullet"; $("game").appendChild(b);
   setTimeout(() => b.remove(), 200);
-  const [px, py] = aimPoint();
-  const r = await model.detect($("cam"), 5, 0.4);
-  const hit = r.some((o) => o.class === "person" && px > o.bbox[0] && px < o.bbox[0] + o.bbox[2] && py > o.bbox[1] && py < o.bbox[1] + o.bbox[3]);
-  if (hit && live) ws.send(JSON.stringify({ t: "hit" }));
+  const k = W / v.videoWidth, [px, py] = aimPoint(), x = px * k, y = py * k;
+  const r = await scan();
+  const hit = r.some((o) => o.class === "person" && x > o.bbox[0] && x < o.bbox[0] + o.bbox[2] && y > o.bbox[1] && y < o.bbox[1] + o.bbox[3]);
+  if (hit && live) {
+    if (solo) dmgText("-" + (10 + Math.floor(Math.random() * 11)));
+    else ws.send(JSON.stringify({ t: "hit" }));
+  }
 });
